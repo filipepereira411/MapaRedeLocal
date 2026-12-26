@@ -5,5 +5,3 @@ data/
 !.env.example
 .DS_Store
 .vercel
-
-.vercel
