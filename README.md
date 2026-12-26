@@ -33,9 +33,8 @@ Cada registo pode indicar outro contacto; se deixares vazio, usa o central acima
 
 ## Publicar / abrir
 
-Estático: abrir `index.html` diretamente (`file:///.../MapaRedeLocal/index.html`) ou publicar a pasta (Vercel: `vercel --prod --yes`).
+Estático: abrir `index.html` diretamente (`file:///.../MapaRedeLocal/index.html`) ou publicar a pasta na Vercel (`vercel --prod --yes`).
 Em `file://` ou `http:` todas as opções funcionam: **Acessar**, **Editar**, **Apagar** e **Varrer rede**. Em HTTPS (Vercel) o navegador bloqueia o varrimento da LAN, mas o inventário, login e 2FA funcionam normalmente.
-Opcionalmente existe `server.js` (Node sem dependências) para API local + `data/*.json`, mas não é necessário.
 
 ## Estrutura
 
@@ -43,10 +42,5 @@ Opcionalmente existe `server.js` (Node sem dependências) para API local + `data
 MapaRedeLocal/
 ├── index.html          # login / 2FA / registo / esqueci-me da passe (autocontido)
 ├── app.html            # mapa (protegido, autocontido)
-├── ia.html             # chat OpenAI / ChatGPT API (autocontido)
-├── vercel.json         # publica só *.html
-├── css/, js/           # cópias de referência (não usadas pelas páginas)
-├── server.js           # opcional, excluído do deploy estático
-├── package.json
-└── data/               # opcional, criado pelo server.js (ignorado)
+└── ia.html             # chat OpenAI / ChatGPT API (autocontido)
 ```
