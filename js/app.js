@@ -65,15 +65,27 @@
       return {
         hostname: "(modo estático / browser)",
         interfaces: [
-          { nome: "Wi-Fi (exemplo conhecido)", endereco: "192.168.1.88", interno: false, mac: "64:27:37:22:be:5b" },
-          { nome: "Radmin VPN (exemplo conhecido)", endereco: "26.22.143.196", interno: false, mac: "02:50:af:cc:ee:35" },
-          { nome: "Tailscale (exemplo conhecido)", endereco: "100.102.50.80", interno: false, mac: "00:00:00:00:00:00" },
-          { nome: "Loopback", endereco: "127.0.0.1", interno: true, mac: "-" }
+          { nome: "Wi-Fi (este PC)", endereco: "192.168.1.88", interno: false, mac: "" },
+          { nome: "Gateway / FGW (router)", endereco: "192.168.1.254", interno: false, mac: "" },
+          { nome: "Radmin VPN", endereco: "26.22.143.196", interno: false, mac: "" },
+          { nome: "Tailscale", endereco: "100.102.50.80", interno: false, mac: "" },
+          { nome: "Loopback", endereco: "127.0.0.1", interno: true, mac: "" }
         ],
-        nota: "Modo estático (sem server.js): interfaces reais só aparecem no modo local com node server.js. Podes editar o mapa manualmente."
+        nota: "Modo estático (sem server.js): dados de exemplo locais. MAC não é necessário. Podes editar o mapa manualmente."
       };
     },
-    async listarDispositivos() { return { dispositivos: lerLS(LS_DEVICES, []) }; },
+    async listarDispositivos() {
+      let dispositivos = lerLS(LS_DEVICES, null);
+      if (!dispositivos) {
+        dispositivos = [
+          { id: uid(), nome: "Gateway FGW (router)", ip: "192.168.1.254", mac: "", tipo: "router", notas: "Gateway predefinido", criadoPor: "sistema", criadoEm: agora(), atualizadoEm: agora() },
+          { id: uid(), nome: "Este PC (Wi-Fi)", ip: "192.168.1.88", mac: "", tipo: "pc", notas: "DESKTOP-FSK7C12", criadoPor: "sistema", criadoEm: agora(), atualizadoEm: agora() },
+          { id: uid(), nome: "Radmin VPN (este PC)", ip: "26.22.143.196", mac: "", tipo: "outro", notas: "Interface Radmin VPN", criadoPor: "sistema", criadoEm: agora(), atualizadoEm: agora() }
+        ];
+        escreverLS(LS_DEVICES, dispositivos);
+      }
+      return { dispositivos };
+    },
     async criarDispositivo(body, eu) {
       if (eu.perfil !== "admin") throw new Error("Apenas admin.");
       const nome = String(body.nome || "").trim().slice(0, 80);
