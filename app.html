@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mapa de Rede Local</title>
+  <link rel="stylesheet" href="css/estilo.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body class="pagina-app">
+  <header class="topo">
+    <div>
+      <span class="selo">REDE LOCAL</span>
+      <h1>Mapa de Rede Local</h1>
+      <p class="sub">Inventário manual de dispositivos · sem scan automático</p>
+    </div>
+    <div class="topo-dir">
+      <span id="utilizador-info" class="utilizador-info"></span>
+      <button id="btn-logout" class="botao">Sair</button>
+    </div>
+  </header>
+
+  <main class="conteudo">
+    <section class="painel">
+      <div class="painel-head">
+        <h2>Este PC / servidor (interfaces locais)</h2>
+        <button id="btn-rede" class="botao pequeno">Atualizar</button>
+      </div>
+      <div id="rede-info" class="rede-info"></div>
+    </section>
+
+    <section class="painel">
+      <div class="painel-head">
+        <h2>Dispositivos mapeados</h2>
+        <span id="contagem" class="nota"></span>
+      </div>
+
+      <form id="form-dispositivo" class="form-dispositivo escondido">
+        <h3 id="form-titulo">Adicionar dispositivo (admin)</h3>
+        <div class="grelha-form">
+          <label>Nome <input name="nome" required maxlength="80" placeholder="Ex.: Router sala"></label>
+          <label>IP <input name="ip" maxlength="64" placeholder="Ex.: 192.168.1.1"></label>
+          <label>MAC <input name="mac" maxlength="32" placeholder="Ex.: AA:BB:CC:DD:EE:FF"></label>
+          <label>Tipo
+            <select name="tipo">
+              <option value="router">Router</option>
+              <option value="pc">PC</option>
+              <option value="portatil">Portátil</option>
+              <option value="telemovel">Telemóvel</option>
+              <option value="impressora">Impressora</option>
+              <option value="iot">IoT / Smart</option>
+              <option value="servidor">Servidor</option>
+              <option value="outro" selected>Outro</option>
+            </select>
+          </label>
+        </div>
+        <label>Notas <input name="notas" maxlength="300" placeholder="Opcional"></label>
+        <div class="acoes">
+          <button type="submit" class="botao primario" id="btn-gravar">Guardar</button>
+          <button type="button" class="botao" id="btn-cancelar">Cancelar</button>
+        </div>
+        <input type="hidden" name="id" id="disp-id">
+      </form>
+
+      <div id="admin-bar" class="admin-bar escondido">
+        <button id="btn-novo" class="botao primario">+ Adicionar dispositivo</button>
+      </div>
+
+      <div class="tabela-wrap">
+        <table class="tabela">
+          <thead>
+            <tr><th>Nome</th><th>IP</th><th>MAC</th><th>Tipo</th><th>Notas</th><th>Atualizado</th><th id="th-acoes" class="escondido">Ações</th></tr>
+          </thead>
+          <tbody id="tabela-corpo">
+            <tr><td colspan="7" class="vazio">A carregar...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p id="msg-app" class="msg" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <footer class="rodape-auth">MapaRedeLocal · apenas inventário local · sem scan/probe · Node.js sem dependências</footer>
+</body>
+</html>

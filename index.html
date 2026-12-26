@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mapa de Rede Local — Entrar</title>
+  <link rel="stylesheet" href="css/estilo.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body class="pagina-auth">
+  <main class="auth-wrap">
+    <div class="auth-card">
+      <div class="marca-auth">
+        <span class="selo">REDE LOCAL</span>
+        <h1>Mapa de Rede Local</h1>
+        <p>Inventário seguro da tua rede. Admin e clientes. Sem scans automáticos.</p>
+      </div>
+
+      <div class="abas" role="tablist" aria-label="Autenticação">
+        <button class="aba ativa" data-aba="login" role="tab" aria-selected="true">Entrar</button>
+        <button class="aba" data-aba="registo" role="tab" aria-selected="false">Registar</button>
+        <button class="aba" data-aba="esqueci" role="tab" aria-selected="false">Esqueci-me da passe</button>
+      </div>
+
+      <form id="form-login" class="form-auth" data-painel="login">
+        <label>Username <input name="username" autocomplete="username" required></label>
+        <label>Passe <input name="passe" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="botao primario">Entrar</button>
+      </form>
+
+      <form id="form-registo" class="form-auth escondido" data-painel="registo">
+        <label>Nome <input name="nome" autocomplete="name" required></label>
+        <label>Username <input name="username" autocomplete="username" required pattern="[a-zA-Z0-9_.-]{3,32}"></label>
+        <label>Passe <input name="passe" type="password" autocomplete="new-password" required minlength="6"></label>
+        <label>Palavra de recuperação <input name="palavraRecuperacao" required minlength="3" placeholder="Para repor a passe"></label>
+        <p class="nota">O primeiro utilizador registado fica como <strong>admin</strong>. Os seguintes ficam como <strong>cliente</strong>.</p>
+        <button type="submit" class="botao primario">Criar conta</button>
+      </form>
+
+      <form id="form-esqueci" class="form-auth escondido" data-painel="esqueci">
+        <label>Username <input name="username" autocomplete="username" required></label>
+        <label>Palavra de recuperação <input name="palavraRecuperacao" required></label>
+        <label>Nova passe <input name="novaPasse" type="password" autocomplete="new-password" required minlength="6"></label>
+        <button type="submit" class="botao primario">Repor passe</button>
+      </form>
+
+      <p id="msg" class="msg" role="status" aria-live="polite"></p>
+    </div>
+    <p class="rodape-auth">MapaRedeLocal · Node.js sem dependências · dados locais em <code>data/</code></p>
+  </main>
+</body>
+</html>
