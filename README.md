@@ -32,7 +32,8 @@ No registo podes indicar outro contacto; se deixares vazio, usa o central acima.
 
 ## Publicar / abrir
 
-Estático: abrir `index.html` ou publicar a pasta (Vercel: `vercel --prod --yes`).
+Estático: abrir `index.html` diretamente (`file:///.../MapaRedeLocal/index.html`) ou publicar a pasta (Vercel: `vercel --prod --yes`).
+Em `file://` ou `http://` todas as opções funcionam: **Acessar**, **Editar**, **Apagar** e **Varrer rede**. Em HTTPS (Vercel) o browser bloqueia o varrimento da LAN, mas o inventário, login e 2FA funcionam normalmente.
 Opcionalmente existe `server.js` (Node sem dependências) para API local + `data/*.json`, mas **não é necessário**.
 
 ## Estrutura

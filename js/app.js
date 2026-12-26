@@ -8,7 +8,8 @@
   const CENTRAL_TEL = "+351928037083";
   const CENTRAL_WA = "https://wa.me/351928037083";
   const CENTRAL_EMAIL = "filipepereira8708311@hotmail.com";
-  const CANAL = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("mapa_rede_local_sync") : null;
+  let CANAL = null;
+  try { if (typeof BroadcastChannel !== "undefined") CANAL = new BroadcastChannel("mapa_rede_local_sync"); } catch {}
 
   function sincronizar() { if (CANAL) CANAL.postMessage({ tipo: "sync", quando: Date.now() }); }
   window.addEventListener("storage", (e) => {
@@ -19,16 +20,15 @@
   // Deteção automática do gateway a partir do browser (sem valores fixos).
   // O browser não expõe a tabela de rotas; testamos os gateways comuns da LAN
   // com um pedido de imagem com timeout curto e ficamos com o que responder.
-  function sondarIp(ip, timeoutMs) {
-    return new Promise((resolve) => {
-      const img = new Image();
-      let terminado = false;
-      const fim = (ok) => { if (!terminado) { terminado = true; resolve(ok); } };
-      const t = setTimeout(() => fim(false), timeoutMs || 700);
-      img.onload = () => { clearTimeout(t); fim(true); };
-      img.onerror = () => { clearTimeout(t); fim(true); }; // respondeu (mesmo sem imagem)
-      img.src = `http://${ip}/favicon.ico?_=${Date.now()}`;
-    });
+  // no-cors: resposta opaca = host respondeu; rejeicao = inacessivel/bloqueado
+  async function sondarIp(ip, timeoutMs) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const t = setTimeout(() => ctrl && ctrl.abort(), timeoutMs || 700);
+    try {
+      await fetch(`http://${ip}/favicon.ico?_=${Date.now()}`, { mode: "no-cors", cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+      return true;
+    } catch { return false; }
+    finally { clearTimeout(t); }
   }
 
   function podeSondar() { return location.protocol === "http:" || location.protocol === "file:"; }
@@ -62,7 +62,7 @@
   }
 
   function lerLS(chave, fallback) { try { return JSON.parse(localStorage.getItem(chave)) ?? fallback; } catch { return fallback; } }
-  function escreverLS(chave, valor) { localStorage.setItem(chave, JSON.stringify(valor)); }
+  function escreverLS(chave, valor) { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch {} }
   function uid() { return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(16).slice(2) + Date.now().toString(16)); }
   function agora() { return new Date().toISOString(); }
 
@@ -225,7 +225,7 @@
   async function api(url, opcoes) {
     // 2FA é sempre local (sem servidor/API paga)
     if (url.startsWith("/api/auth/2fa/")) return apiLocal(url, opcoes);
-    if (usarLocal) return apiLocal(url, opcoes);
+    if (usarLocal || location.protocol === "file:") return apiLocal(url, opcoes);
     try {
       const res = await fetch(url, { headers: { "Content-Type": "application/json", ...(opcoes && opcoes.headers) }, ...opcoes });
       const texto = await res.text();
