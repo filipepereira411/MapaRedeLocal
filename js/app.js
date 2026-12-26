@@ -19,22 +19,46 @@
   // Deteção automática do gateway a partir do browser (sem valores fixos).
   // O browser não expõe a tabela de rotas; testamos os gateways comuns da LAN
   // com um pedido de imagem com timeout curto e ficamos com o que responder.
+  function sondarIp(ip, timeoutMs) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      let terminado = false;
+      const fim = (ok) => { if (!terminado) { terminado = true; resolve(ok); } };
+      const t = setTimeout(() => fim(false), timeoutMs || 700);
+      img.onload = () => { clearTimeout(t); fim(true); };
+      img.onerror = () => { clearTimeout(t); fim(true); }; // respondeu (mesmo sem imagem)
+      img.src = `http://${ip}/favicon.ico?_=${Date.now()}`;
+    });
+  }
+
+  function podeSondar() { return location.protocol === "http:" || location.protocol === "file:"; }
+
   async function detetarGateway() {
-    if (location.protocol !== "http:") return { estado: "indisponivel", ip: null };
-    const candidatos = ["192.168.1.254", "192.168.1.1", "192.168.0.1", "10.0.0.1", "172.16.0.1"];
+    if (!podeSondar()) return { estado: "indisponivel", ip: null, base: null };
+    const candidatos = ["192.168.1.254", "192.168.1.1", "192.168.0.1", "192.168.0.254", "10.0.0.1", "10.1.1.1", "172.16.0.1"];
     for (const ip of candidatos) {
-      const ok = await new Promise((resolve) => {
-        const img = new Image();
-        let terminado = false;
-        const fim = () => { if (!terminado) { terminado = true; resolve(false); } };
-        const t = setTimeout(fim, 700);
-        img.onload = () => { clearTimeout(t); if (!terminado) { terminado = true; resolve(true); } };
-        img.onerror = () => { clearTimeout(t); if (!terminado) { terminado = true; resolve(true); } }; // respondeu (mesmo sem imagem)
-        img.src = `http://${ip}/favicon.ico?_=${Date.now()}`;
-      });
-      if (ok) return { estado: "detetado", ip };
+      if (await sondarIp(ip, 700)) return { estado: "detetado", ip, base: ip.replace(/\.\d+$/, "") };
     }
-    return { estado: "nao-encontrado", ip: null };
+    return { estado: "nao-encontrado", ip: null, base: null };
+  }
+
+  // Varrimento manual da sub-rede detetada (sem exploração: só verifica resposta HTTP)
+  async function varrerRede() {
+    if (!podeSondar()) return { ok: false, motivo: "O browser em HTTPS bloqueia sondar IPs da LAN. Abre o ficheiro local (file://) ou um servidor http:// para varrer." };
+    const gw = await detetarGateway();
+    const base = gw.base || "192.168.1";
+    const ips = [];
+    for (let n = 1; n <= 254; n++) ips.push(`${base}.${n}`);
+    const encontrados = [];
+    let idx = 0;
+    const workers = Array.from({ length: 12 }, async () => {
+      while (idx < ips.length) {
+        const ip = ips[idx++];
+        if (await sondarIp(ip, 450)) encontrados.push(ip);
+      }
+    });
+    await Promise.all(workers);
+    return { ok: true, base, gateway: gw, ips: encontrados.sort((a, b) => Number(a.split(".").pop()) - Number(b.split(".").pop())) };
   }
 
   function lerLS(chave, fallback) { try { return JSON.parse(localStorage.getItem(chave)) ?? fallback; } catch { return fallback; } }
@@ -103,7 +127,7 @@
         { nome: "Loopback", endereco: "127.0.0.1", interno: true, mac: "" }
       ];
       if (gw.ip) interfaces.push({ nome: "Gateway detetado automaticamente", endereco: gw.ip, interno: false, mac: "" });
-      let nota = "Modo estático: deteção automática do browser (sem servidor). MAC não é necessário.";
+      let nota = "Modo estático: deteção automática do browser (sem servidor). MAC não é necessário. Usa «Varrer rede» para descobrir dispositivos na sub-rede.";
       if (gw.estado === "indisponivel") nota += " Gateway: o browser em HTTPS não permite sondar IPs da LAN (limitação do browser).";
       else if (gw.estado === "nao-encontrado") nota += " Gateway: não respondeu aos endereços comuns testados.";
       return { hostname: location.hostname || "(local)", interfaces, gateway: gw, nota };
@@ -342,7 +366,7 @@
     const btnCancelar = document.getElementById("btn-cancelar");
     const msg = document.getElementById("msg-app");
     const contagem = document.getElementById("contagem");
-    const thAcoes = document.getElementById("th-acoes");
+    const btnVarrer = document.getElementById("btn-varrer");
     if (!corpo) return;
 
     let eu = null;
@@ -357,7 +381,6 @@
       info.innerHTML = `<strong>${escapeHtml(eu.nome)}</strong> (@${escapeHtml(eu.username)}) <span class="badge ${eu.perfil === "admin" ? "admin" : ""}">${escapeHtml(eu.perfil)}</span>`;
       const admin = eu.perfil === "admin";
       adminBar.classList.toggle("escondido", !admin);
-      thAcoes.classList.toggle("escondido", !admin);
     }
 
     async function carregarRede() {
@@ -392,12 +415,19 @@
             <td><span class="pill">${escapeHtml(d.tipo || "outro")}</span></td>
             <td>${escapeHtml(d.notas || "")}</td>
             <td>${escapeHtml((d.atualizadoEm || "").replace("T", " ").slice(0, 19))}</td>
-            ${eu && eu.perfil === "admin" ? `<td class="acoes-linha">
+            <td class="acoes-linha">
+              <button class="botao pequeno" data-acessar="${d.id}">Acessar</button>
+              ${eu && eu.perfil === "admin" ? `
               <button class="botao pequeno" data-editar="${d.id}">Editar</button>
-              <button class="botao pequeno perigo" data-apagar="${d.id}">Apagar</button>
-            </td>` : ""}
+              <button class="botao pequeno perigo" data-apagar="${d.id}">Apagar</button>` : ""}
+            </td>
           </tr>`).join("");
 
+        corpo.querySelectorAll("[data-acessar]").forEach((b) => b.addEventListener("click", () => {
+          const d = lista.find((x) => x.id === b.dataset.acessar);
+          if (!d || !d.ip) { mostrarMsg(msg, "Este dispositivo não tem IP para aceder.", "erro"); return; }
+          window.open(`http://${encodeURI(d.ip)}/`, "_blank", "noopener");
+        }));
         corpo.querySelectorAll("[data-editar]").forEach((b) => b.addEventListener("click", () => {
           const d = lista.find((x) => x.id === b.dataset.editar);
           if (!d) return;
@@ -416,6 +446,26 @@
 
     logout.addEventListener("click", async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} window.location.href = "index.html"; });
     document.getElementById("btn-rede").addEventListener("click", carregarRede);
+    btnVarrer.addEventListener("click", async () => {
+      if (!eu || eu.perfil !== "admin") { mostrarMsg(msg, "Apenas admin pode varrer a rede.", "erro"); return; }
+      mostrarMsg(msg, "A varrer a sub-rede...", "");
+      btnVarrer.disabled = true;
+      try {
+        const r = await varrerRede();
+        if (!r.ok) { mostrarMsg(msg, r.motivo, "erro"); return; }
+        const dispositivos = lerLS(LS_DEVICES, []);
+        let novos = 0;
+        for (const ip of r.ips) {
+          if (dispositivos.some((d) => d.ip === ip)) continue;
+          dispositivos.push({ id: uid(), nome: `Dispositivo ${ip}`, ip, mac: "", tipo: "outro", notas: "Detetado por varrimento", criadoPor: eu.username, criadoEm: agora(), atualizadoEm: agora() });
+          novos++;
+        }
+        if (novos) { escreverLS(LS_DEVICES, dispositivos); sincronizar(); }
+        await carregarDispositivos();
+        mostrarMsg(msg, `Sub-rede ${r.base}.x: ${r.ips.length} resposta(s), ${novos} novo(s) dispositivo(s).`, "ok");
+      } catch (err) { mostrarMsg(msg, err.message, "erro"); }
+      finally { btnVarrer.disabled = false; }
+    });
     btnNovo.addEventListener("click", () => { form.reset(); document.getElementById("disp-id").value = ""; document.getElementById("form-titulo").textContent = "Adicionar dispositivo (admin)"; form.classList.remove("escondido"); });
     btnCancelar.addEventListener("click", () => { form.classList.add("escondido"); form.reset(); });
 
