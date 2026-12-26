@@ -63,15 +63,14 @@
     },
     async rede() {
       return {
-        hostname: "(modo estático / browser)",
+        hostname: "DESKTOP-FSK7C12",
         interfaces: [
-          { nome: "Wi-Fi (este PC)", endereco: "192.168.1.88", interno: false, mac: "" },
-          { nome: "Gateway / FGW (router)", endereco: "192.168.1.254", interno: false, mac: "" },
+          { nome: "Wi-Fi", endereco: "192.168.1.88", interno: false, mac: "" },
           { nome: "Radmin VPN", endereco: "26.22.143.196", interno: false, mac: "" },
           { nome: "Tailscale", endereco: "100.102.50.80", interno: false, mac: "" },
-          { nome: "Loopback", endereco: "127.0.0.1", interno: true, mac: "" }
+          { nome: "Loopback Pseudo-Interface 1", endereco: "127.0.0.1", interno: true, mac: "" }
         ],
-        nota: "Modo estático (sem server.js): dados de exemplo locais. MAC não é necessário. Podes editar o mapa manualmente."
+        nota: "Modo estático (sem server.js): detalhes locais guardados na app. Gateway/FGW: 192.168.1.254. MAC não é necessário."
       };
     },
     async listarDispositivos() {
