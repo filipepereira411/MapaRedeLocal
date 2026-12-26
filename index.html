@@ -96,10 +96,7 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
   const LS_USERS = "mapa_rede_users_v1";
   const LS_DEVICES = "mapa_rede_devices_v1";
   const LS_SESSION = "mapa_rede_session_v1";
-  const LS_2FA = "mapa_rede_2fa_v1";
-  const CENTRAL_TEL = "+351928037083";
-  const CENTRAL_WA = "https://wa.me/351928037083";
-  const CENTRAL_EMAIL = "filipepereira8708311@hotmail.com";
+
   let CANAL = null;
   try { if (typeof BroadcastChannel !== "undefined") CANAL = new BroadcastChannel("mapa_rede_local_sync"); } catch {}
 
@@ -178,9 +175,7 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
       if (palavra.length < 3) throw new Error("Palavra de recuperação obrigatória (mín. 3 caracteres).");
       const users = lerLS(LS_USERS, []);
       if (users.some((u) => u.username === username)) throw new Error("Username já existe.");
-      const canal = ["wa", "email", "sms"].includes(body.canal2fa) ? body.canal2fa : "wa";
-      const contacto = String(body.contacto || "").trim().slice(0, 120) || (canal === "email" ? CENTRAL_EMAIL : CENTRAL_TEL);
-      const user = { id: uid(), nome, username, perfil: users.length === 0 ? "admin" : "cliente", passeHash: await hashTexto(passe), recHash: await hashTexto(palavra), contacto, canal2fa: canal, criadoEm: agora() };
+      const user = { id: uid(), nome, username, perfil: users.length === 0 ? "admin" : "cliente", passeHash: await hashTexto(passe), recHash: await hashTexto(palavra), criadoEm: agora() };
       users.push(user); escreverLS(LS_USERS, users); sincronizar();
       return { ok: true, utilizador: limparUser(user) };
     },
@@ -271,52 +266,8 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
 
   function limparUser(u) { return { id: u.id, nome: u.nome, username: u.username, perfil: u.perfil, criadoEm: u.criadoEm }; }
 
-  // ---- 2FA sem APIs: código local + envio pelo próprio utilizador ----
-  function gerarCodigo() {
-    const nums = new Uint32Array(1);
-    crypto.getRandomValues(nums);
-    return String(100000 + (nums[0] % 900000));
-  }
-  function link2fa(canal, contacto, codigo, username) {
-    const texto = `MapaRedeLocal: código 2FA ${codigo} para ${username} (válido 5 min). Não partilhes.`;
-    if (canal === "email") return `mailto:${encodeURIComponent(contacto || CENTRAL_EMAIL)}?subject=${encodeURIComponent("Código 2FA · MapaRedeLocal")}&body=${encodeURIComponent(texto)}`;
-    if (canal === "sms") return `sms:${encodeURIComponent(contacto || CENTRAL_TEL)}?body=${encodeURIComponent(texto)}`;
-    const numero = String(contacto || CENTRAL_TEL).replace(/[^\d]/g, "");
-    return `${CENTRAL_WA.replace(/\d+$/, numero)}?text=${encodeURIComponent(texto)}`;
-  }
-
-  async function iniciar2faLocal({ username, passe }) {
-    username = String(username || "").trim().toLowerCase();
-    const users = lerLS(LS_USERS, []);
-    const user = users.find((u) => u.username === username);
-    if (!user || user.passeHash !== await hashTexto(String(passe || ""))) throw new Error("Credenciais inválidas.");
-    const codigo = gerarCodigo();
-    const pendente = { userId: user.id, username, codigo, canal: user.canal2fa || "wa", contacto: user.contacto || "", exp: Date.now() + 5 * 60 * 1000 };
-    escreverLS(LS_2FA, pendente); sincronizar();
-    const contactoWa = user.contacto && /^\+?\d[\d\s()-]+$/.test(user.contacto) ? user.contacto : CENTRAL_TEL;
-    const contactoEmail = user.contacto && user.contacto.includes("@") ? user.contacto : CENTRAL_EMAIL;
-    return {
-      ok: true, canal: pendente.canal, contacto: pendente.contacto, código: codigo,
-      links: {
-        wa: link2fa("wa", contactoWa, codigo, username),
-        email: link2fa("email", contactoEmail, codigo, username),
-        sms: link2fa("sms", contactoWa, codigo, username),
-      }
-    };
-  }
-
-  async function confirmar2faLocal({ username, passe, codigo }) {
-    const p = lerLS(LS_2FA, null);
-    if (!p || p.username !== String(username || "").trim().toLowerCase() || !p.codigo || p.exp < Date.now()) throw new Error("Código expirado. Pede um novo.");
-    if (String(codigo || "").trim() !== p.codigo) throw new Error("Código incorrecto.");
-    localStorage.removeItem(LS_2FA); sincronizar();
-    return localApi.login({ username, passe });
-  }
-
   let usarLocal = false;
   async function api(url, opcoes) {
-    // 2FA é sempre local (sem servidor/API paga)
-    if (url.startsWith("/api/auth/2fa/")) return apiLocal(url, opcoes);
     if (usarLocal || location.protocol === "file:") return apiLocal(url, opcoes);
     try {
       const res = await fetch(url, { headers: { "Content-Type": "application/json", ...(opcoes && opcoes.headers) }, ...opcoes });
@@ -340,8 +291,6 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
     const body = opcoes && opcoes.body ? JSON.parse(opcoes.body) : {};
     const eu = await localApi.eu().catch(() => null);
     if (url === "/api/auth/registo" && method === "POST") return localApi.registo(body);
-    if (url === "/api/auth/2fa/iniciar" && method === "POST") return iniciar2faLocal(body);
-    if (url === "/api/auth/2fa/confirmar" && method === "POST") return confirmar2faLocal(body);
     if (url === "/api/auth/login" && method === "POST") return localApi.login(body);
     if (url === "/api/auth/logout" && method === "POST") return localApi.logout();
     if (url === "/api/auth/esqueci" && method === "POST") return localApi.esqueci(body);
@@ -378,40 +327,12 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
 
     api("/api/auth/eu").then(() => { window.location.href = "app.html"; }).catch(() => {});
 
-    let pendente2fa = null;
-    const form2fa = document.getElementById("form-2fa");
-    const info2fa = document.getElementById("2fa-info");
-
     document.getElementById("form-login").addEventListener("submit", async (e) => {
       e.preventDefault();
-      mostrarMsg(msg, "A verificar...", "");
+      mostrarMsg(msg, "A entrar...", "");
       const fd = new FormData(e.target);
-      const credenciais = { username: fd.get("username"), passe: fd.get("passe") };
       try {
-        pendente2fa = await api("/api/auth/2fa/iniciar", { method: "POST", body: JSON.stringify(credenciais) });
-        info2fa.textContent = `2.º passo · código ${pendente2fa.código} (válido 5 min). Escolhe WhatsApp (+351928037083 / wa.me/351928037083), Email (filipepereira8708311@hotmail.com) ou SMS (+351928037083) e envia a mensagem.`;
-        form2fa.dataset.username = credenciais.username;
-        form2fa.dataset.passe = credenciais.passe;
-        mostrarAba("2fa");
-        mostrarMsg(msg, "", "");
-      } catch (err) { mostrarMsg(msg, err.message, "erro"); }
-    });
-
-    form2fa.querySelectorAll("[data-canal2fa]").forEach((b) => b.addEventListener("click", () => {
-      const link = pendente2fa && pendente2fa.links && pendente2fa.links[b.dataset.canal2fa];
-      if (link) window.open(link, "_blank", "noopener");
-      else mostrarMsg(msg, "Gera primeiro um código no 1.º passo.", "erro");
-    }));
-    document.getElementById("btn-2fa-voltar").addEventListener("click", () => mostrarAba("login"));
-
-    form2fa.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      mostrarMsg(msg, "A confirmar código...", "");
-      const fd = new FormData(form2fa);
-      try {
-        await api("/api/auth/2fa/confirmar", { method: "POST", body: JSON.stringify({
-          username: form2fa.dataset.username, passe: form2fa.dataset.passe, codigo: fd.get("codigo"),
-        }) });
+        await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username: fd.get("username"), passe: fd.get("passe") }) });
         window.location.href = "app.html";
       } catch (err) { mostrarMsg(msg, err.message, "erro"); }
     });
@@ -423,7 +344,6 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
       try {
         const r = await api("/api/auth/registo", { method: "POST", body: JSON.stringify({
           nome: fd.get("nome"), username: fd.get("username"), passe: fd.get("passe"), palavraRecuperacao: fd.get("palavraRecuperacao"),
-          contacto: fd.get("contacto"), canal2fa: fd.get("canal2fa"),
         }) });
         mostrarMsg(msg, `Conta criada (${r.utilizador.perfil}). Agora entra.`, "ok");
         e.target.reset();
@@ -610,21 +530,7 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
       <form id="form-login" class="form-auth" data-painel="login">
         <label>Username <input name="username" autocomplete="username" required></label>
         <label>Passe <input name="passe" type="password" autocomplete="current-password" required></label>
-        <button type="submit" class="botao primario">Entrar (1.º passo)</button>
-      </form>
-
-      <form id="form-2fa" class="form-auth escondido" data-painel="2fa">
-        <p class="nota" id="2fa-info">Código gerado</p>
-        <div class="acoes">
-          <button type="button" class="botao" data-canal2fa="wa">WhatsApp (wa.me)</button>
-          <button type="button" class="botao" data-canal2fa="email">Email (mailto:)</button>
-          <button type="button" class="botao" data-canal2fa="sms">SMS (sms:)</button>
-        </div>
-        <label>Código de 6 dígitos <input name="codigo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required placeholder="000000"></label>
-        <div class="acoes">
-          <button type="submit" class="botao primario">Confirmar e entrar</button>
-          <button type="button" class="botao" id="btn-2fa-voltar">Voltar</button>
-        </div>
+        <button type="submit" class="botao primario">Entrar</button>
       </form>
 
       <form id="form-registo" class="form-auth escondido" data-painel="registo">
@@ -632,15 +538,7 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
         <label>Username <input name="username" autocomplete="username" required pattern="[a-zA-Z0-9_.-]{3,32}"></label>
         <label>Passe <input name="passe" type="password" autocomplete="new-password" required minlength="6"></label>
         <label>Palavra de recuperação <input name="palavraRecuperacao" required minlength="3" placeholder="Para repor a passe"></label>
-        <label>Contacto 2FA (opcional) <input name="contacto" placeholder="Se vazio usa o central: +351928037083 / filipepereira8708311@hotmail.com"></label>
-        <label>Canal 2FA preferido
-          <select name="canal2fa">
-            <option value="wa">WhatsApp (wa.me)</option>
-            <option value="email">Email (mailto:)</option>
-            <option value="sms">SMS (sms:)</option>
-          </select>
-        </label>
-        <p class="nota">O primeiro utilizador registado fica como <strong>admin</strong>. Os seguintes ficam como <strong>cliente</strong>. Sem APIs pagas: o código é gerado no browser e enviado por ti por WhatsApp, Email ou SMS. Central: <strong>+351928037083</strong> · <strong>filipepereira8708311@hotmail.com</strong> · <strong>wa.me/351928037083</strong>.</p>
+        <p class="nota">O primeiro utilizador registado fica como <strong>admin</strong>. Os seguintes ficam como <strong>cliente</strong>.</p>
         <button type="submit" class="botao primario">Criar conta</button>
       </form>
 
@@ -653,7 +551,7 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
 
       <p id="msg" class="msg" role="status" aria-live="polite"></p>
     </div>
-    <p class="rodape-auth">MapaRedeLocal · só HTML/CSS/JS · sincronizado no browser · 2FA por WhatsApp / Email / SMS</p>
+    <p class="rodape-auth">MapaRedeLocal · só HTML · sincronizado no browser · entrada única</p>
   </main>
 </body>
 </html>
