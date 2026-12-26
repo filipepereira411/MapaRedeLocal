@@ -10,7 +10,8 @@ App de inventário / mapeamento de rede local (manual e seguro), **apenas HTML**
 - MAC opcional; gateway detetado automaticamente quando o navegador permite (em `http:` ou `file:`; em HTTPS o navegador bloqueia sondar IPs da LAN).
 - Opções por dispositivo: **Acessar** (abre `http://IP/`), **Editar** e **Apagar** (admin).
 - «Varrer rede» (admin): sonda a sub-rede detetada (`1..254`) e adiciona os IPs que respondem ao mapa automaticamente; apenas verifica resposta HTTP, sem exploração.
-- Sincronização automática entre separadores via `BroadcastChannel` + evento `storage` (mudanças aparecem ao vivo).
+- `ponte.html`: **interruptor de controlo entre os dois users** (`JCPereira` / `FilipePereira`) — liga/desliga a ponte de sincronização e alterna a cena ativa; **desligada por omissão** (não é total).
+- Sincronização entre separadores via `BroadcastChannel` + evento `storage` quando a ponte está LIGADA.
 - `ia.html`: chat com a API OpenAI (ChatGPT), também só HTML, com a chave introduzida pelo utilizador (nunca no código/git).
 
 ## Segurança / privacidade

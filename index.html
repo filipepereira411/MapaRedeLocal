@@ -100,11 +100,13 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
   let CANAL = null;
   try { if (typeof BroadcastChannel !== "undefined") CANAL = new BroadcastChannel("mapa_rede_local_sync"); } catch {}
 
-  function sincronizar() { if (CANAL) CANAL.postMessage({ tipo: "sync", quando: Date.now() }); }
+  function ponteAtiva() { try { return localStorage.getItem("mapa_rede_ponte_v1") === "1"; } catch { return false; } }
+  function cenaAtiva() { try { return localStorage.getItem("mapa_rede_cena_v1") || "JCPereira"; } catch { return "JCPereira"; } }
+  function sincronizar() { if (ponteAtiva() && CANAL) CANAL.postMessage({ tipo: "sync", quando: Date.now() }); }
   window.addEventListener("storage", (e) => {
-    if (e.key && e.key.startsWith("mapa_rede_")) window.dispatchEvent(new CustomEvent("mapa-rede:alterado"));
+    if (e.key && e.key.startsWith("mapa_rede_") && ponteAtiva()) window.dispatchEvent(new CustomEvent("mapa-rede:alterado"));
   });
-  if (CANAL) CANAL.addEventListener("message", () => window.dispatchEvent(new CustomEvent("mapa-rede:alterado")));
+  if (CANAL) CANAL.addEventListener("message", () => { if (ponteAtiva()) window.dispatchEvent(new CustomEvent("mapa-rede:alterado")); });
 
   // Deteção automática do gateway a partir do browser (sem valores fixos).
   // O browser não expõe a tabela de rotas; testamos os gateways comuns da LAN
@@ -550,6 +552,7 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
       </form>
 
       <p id="msg" class="msg" role="status" aria-live="polite"></p>
+      <p class="nota" style="margin-top:14px"><a href="ponte.html">Ponte · interruptor entre os dois users</a></p>
     </div>
     <p class="rodape-auth">MapaRedeLocal · só HTML · sincronizado no browser · entrada única</p>
   </main>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ponte · Interruptor</title>
+<style>
+:root{--fundo:#0b1018;--painel:#131b27;--painel-2:#182233;--borda:#2a3a52;--texto:#eaf0fa;--suave:#98a9c2;--azul:#5ab2ff;--verde:#46d68c;--vermelho:#ff6b7f}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:linear-gradient(160deg,#0b1422,var(--fundo));color:var(--texto);line-height:1.45}
+.wrap{min-height:100vh;display:grid;place-items:center;padding:24px}
+.card{width:min(560px,100%);background:var(--painel);border:1px solid var(--borda);border-radius:14px;padding:28px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.selo{display:inline-block;font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid rgba(90,178,255,.5);color:var(--azul);background:rgba(90,178,255,.08);letter-spacing:.08em}
+h1{margin:8px 0 4px;font-size:28px;color:var(--azul)}
+p.sub{margin:0 0 20px;color:var(--suave);font-size:14px}
+.bloco{background:var(--painel-2);border:1px solid var(--borda);border-radius:10px;padding:16px;margin-bottom:14px}
+.bloco h2{margin:0 0 10px;font-size:15px}
+.estado{font-size:18px;font-weight:600;margin-bottom:12px}
+.on{color:var(--verde)}.off{color:var(--vermelho)}
+.interruptor{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.botao{font:inherit;font-size:13px;padding:10px 14px;border-radius:8px;border:1px solid var(--borda);background:#182233;color:var(--texto);cursor:pointer;text-decoration:none}
+.botao:hover{border-color:var(--azul)}
+.botao.primario{background:#16406a;border-color:var(--azul);color:#fff}
+.botao.ativo{border-color:var(--verde);color:var(--verde)}
+.nota{font-size:12px;color:var(--suave);margin:8px 0 0}
+.acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.rodape-auth{margin-top:16px;text-align:center;font-size:12px;color:var(--suave)}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="card">
+    <span class="selo">PONTE · INTERRUPTOR</span>
+    <h1>Controlo entre os dois users</h1>
+    <p class="sub">Liga ou desliga a ponte entre as cenas de <strong>JCPereira</strong> e <strong>FilipePereira</strong>. Desligada por omissão — não é total.</p>
+
+    <div class="bloco">
+      <h2>1 · Ponte de sincronização</h2>
+      <div class="estado" id="estado-ponte">DESLIGADA</div>
+      <div class="interruptor">
+        <button id="btn-ponte" class="botao primario" type="button">LIGAR ponte</button>
+        <button id="btn-sync-agora" class="botao" type="button">Sincronizar agora</button>
+      </div>
+      <p class="nota">Quando LIGADA, as alterações no mapa propagam-se entre separadores e contexto partilhado. Quando DESLIGADA, nada é propagado.</p>
+    </div>
+
+    <div class="bloco">
+      <h2>2 · Cena ativa</h2>
+      <div class="estado" id="estado-cena">JCPereira</div>
+      <div class="interruptor">
+        <button class="botao" data-cena="JCPereira" type="button">Cena JCPereira</button>
+        <button class="botao" data-cena="FilipePereira" type="button">Cena FilipePereira</button>
+      </div>
+      <p class="nota">Troca a cena de controlo visível nas páginas do MapaRedeLocal.</p>
+    </div>
+
+    <div class="acoes">
+      <a class="botao" href="app.html">Abrir mapa</a>
+      <a class="botao" href="index.html">Entrar</a>
+      <a class="botao" href="ia.html">IA</a>
+    </div>
+    <p class="rodape-auth">MapaRedeLocal · só HTML · sincronizado no browser · entrada única</p>
+  </div>
+</main>
+<script>
+"use strict";
+(function(){
+  var PONTE="mapa_rede_ponte_v1", CENA="mapa_rede_cena_v1", CANAL=null;
+  try{ if(typeof BroadcastChannel!=="undefined") CANAL=new BroadcastChannel("mapa_rede_local_sync"); }catch(e){}
+  function ler(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}}
+  function gravar(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+  function avisar(){ if(CANAL) try{CANAL.postMessage({tipo:"ponte",quando:Date.now()})}catch(e){} }
+  function desenhar(){
+    var ligada=ler(PONTE,"0")==="1", cena=ler(CENA,"JCPereira");
+    var e=document.getElementById("estado-ponte");
+    e.textContent=ligada?"LIGADA":"DESLIGADA";
+    e.className="estado "+(ligada?"on":"off");
+    document.getElementById("btn-ponte").textContent=ligada?"DESLIGAR ponte":"LIGAR ponte";
+    document.getElementById("estado-cena").textContent=cena;
+    document.querySelectorAll("[data-cena]").forEach(function(b){b.classList.toggle("ativo",b.dataset.cena===cena)});
+  }
+  document.getElementById("btn-ponte").addEventListener("click",function(){
+    gravar(PONTE,ler(PONTE,"0")==="1"?"0":"1");
+    avisar(); desenhar();
+  });
+  document.getElementById("btn-sync-agora").addEventListener("click",function(){
+    gravar(PONTE,"1"); avisar(); desenhar();
+    document.getElementById("estado-ponte").textContent="LIGADA · sincronizado";
+  });
+  document.querySelectorAll("[data-cena]").forEach(function(b){
+    b.addEventListener("click",function(){gravar(CENA,b.dataset.cena);avisar();desenhar();});
+  });
+  window.addEventListener("storage",function(e){if(e.key===PONTE||e.key===CENA)desenhar()});
+  if(CANAL)CANAL.addEventListener("message",function(){desenhar()});
+  desenhar();
+})();
+</script>
+</body>
+</html>

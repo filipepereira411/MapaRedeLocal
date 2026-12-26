@@ -103,11 +103,13 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
   let CANAL = null;
   try { if (typeof BroadcastChannel !== "undefined") CANAL = new BroadcastChannel("mapa_rede_local_sync"); } catch {}
 
-  function sincronizar() { if (CANAL) CANAL.postMessage({ tipo: "sync", quando: Date.now() }); }
+  function ponteAtiva() { try { return localStorage.getItem("mapa_rede_ponte_v1") === "1"; } catch { return false; } }
+  function cenaAtiva() { try { return localStorage.getItem("mapa_rede_cena_v1") || "JCPereira"; } catch { return "JCPereira"; } }
+  function sincronizar() { if (ponteAtiva() && CANAL) CANAL.postMessage({ tipo: "sync", quando: Date.now() }); }
   window.addEventListener("storage", (e) => {
-    if (e.key && e.key.startsWith("mapa_rede_")) window.dispatchEvent(new CustomEvent("mapa-rede:alterado"));
+    if (e.key && e.key.startsWith("mapa_rede_") && ponteAtiva()) window.dispatchEvent(new CustomEvent("mapa-rede:alterado"));
   });
-  if (CANAL) CANAL.addEventListener("message", () => window.dispatchEvent(new CustomEvent("mapa-rede:alterado")));
+  if (CANAL) CANAL.addEventListener("message", () => { if (ponteAtiva()) window.dispatchEvent(new CustomEvent("mapa-rede:alterado")); });
 
   // Deteção automática do gateway a partir do browser (sem valores fixos).
   // O browser não expõe a tabela de rotas; testamos os gateways comuns da LAN
@@ -578,6 +580,12 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
       carregarDispositivos();
     });
 
+    const cenaInfo = document.getElementById("cena-info");
+    function desenharCena() { if (cenaInfo) cenaInfo.textContent = cenaAtiva() + (ponteAtiva() ? " · ponte ON" : " · ponte OFF"); }
+    window.addEventListener("mapa-rede:alterado", desenharCena);
+    document.addEventListener("visibilitychange", desenharCena);
+    desenharCena();
+
     (async () => {
       try { await carregarEu(); await carregarRede(); await carregarDispositivos(); }
       catch { window.location.href = "index.html"; }
@@ -600,7 +608,9 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
       <p class="sub">Inventário de dispositivos · varrimento manual da rede · sincronizado</p>
     </div>
     <div class="topo-dir">
+      <span id="cena-info" class="badge">JCPereira</span>
       <span id="utilizador-info" class="utilizador-info"></span>
+      <a class="botao" href="ponte.html">Ponte</a>
       <button id="btn-logout" class="botao">Sair</button>
     </div>
   </header>
