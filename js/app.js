@@ -1,16 +1,151 @@
 "use strict";
 
 (function () {
+  const LS_USERS = "mapa_rede_users_v1";
+  const LS_DEVICES = "mapa_rede_devices_v1";
+  const LS_SESSION = "mapa_rede_session_v1";
+
+  function lerLS(chave, fallback) { try { return JSON.parse(localStorage.getItem(chave)) ?? fallback; } catch { return fallback; } }
+  function escreverLS(chave, valor) { localStorage.setItem(chave, JSON.stringify(valor)); }
+  function uid() { return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(16).slice(2) + Date.now().toString(16)); }
+  function agora() { return new Date().toISOString(); }
+
+  async function hashTexto(texto) {
+    const data = new TextEncoder().encode(String(texto));
+    const buf = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  // --- backend local (fallback estático / Vercel, sem server.js) ---
+  const localApi = {
+    async registo({ nome, username, passe, palavraRecuperacao }) {
+      nome = String(nome || "").trim().slice(0, 80);
+      username = String(username || "").trim().toLowerCase();
+      passe = String(passe || "");
+      const palavra = String(palavraRecuperacao || "").trim().toLowerCase();
+      if (!nome) throw new Error("Nome obrigatório.");
+      if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) throw new Error("Username inválido (3-32, letras/números/._-).");
+      if (passe.length < 6) throw new Error("Passe deve ter pelo menos 6 caracteres.");
+      if (palavra.length < 3) throw new Error("Palavra de recuperação obrigatória (mín. 3 caracteres).");
+      const users = lerLS(LS_USERS, []);
+      if (users.some((u) => u.username === username)) throw new Error("Username já existe.");
+      const user = { id: uid(), nome, username, perfil: users.length === 0 ? "admin" : "cliente", passeHash: await hashTexto(passe), recHash: await hashTexto(palavra), criadoEm: agora() };
+      users.push(user); escreverLS(LS_USERS, users);
+      return { ok: true, utilizador: limparUser(user) };
+    },
+    async login({ username, passe }) {
+      username = String(username || "").trim().toLowerCase();
+      const users = lerLS(LS_USERS, []);
+      const user = users.find((u) => u.username === username);
+      if (!user || user.passeHash !== await hashTexto(String(passe || ""))) throw new Error("Credenciais inválidas.");
+      const sessao = { userId: user.id, exp: Date.now() + 1000 * 60 * 60 * 8 };
+      escreverLS(LS_SESSION, sessao);
+      return { ok: true, utilizador: limparUser(user) };
+    },
+    async logout() { localStorage.removeItem(LS_SESSION); return { ok: true }; },
+    async esqueci({ username, palavraRecuperacao, novaPasse }) {
+      username = String(username || "").trim().toLowerCase();
+      const palavra = String(palavraRecuperacao || "").trim().toLowerCase();
+      const nova = String(novaPasse || "");
+      if (nova.length < 6) throw new Error("Nova passe deve ter pelo menos 6 caracteres.");
+      const users = lerLS(LS_USERS, []);
+      const user = users.find((u) => u.username === username);
+      if (!user || user.recHash !== await hashTexto(palavra)) throw new Error("Username ou palavra de recuperação inválida.");
+      user.passeHash = await hashTexto(nova); escreverLS(LS_USERS, users);
+      return { ok: true };
+    },
+    async eu() {
+      const s = lerLS(LS_SESSION, null);
+      if (!s || s.exp < Date.now()) { localStorage.removeItem(LS_SESSION); throw new Error("Não autenticado."); }
+      const user = lerLS(LS_USERS, []).find((u) => u.id === s.userId);
+      if (!user) { localStorage.removeItem(LS_SESSION); throw new Error("Não autenticado."); }
+      return { utilizador: limparUser(user) };
+    },
+    async rede() {
+      return {
+        hostname: "(modo estático / browser)",
+        interfaces: [
+          { nome: "Wi-Fi (exemplo conhecido)", endereco: "192.168.1.88", interno: false, mac: "64:27:37:22:be:5b" },
+          { nome: "Radmin VPN (exemplo conhecido)", endereco: "26.22.143.196", interno: false, mac: "02:50:af:cc:ee:35" },
+          { nome: "Tailscale (exemplo conhecido)", endereco: "100.102.50.80", interno: false, mac: "00:00:00:00:00:00" },
+          { nome: "Loopback", endereco: "127.0.0.1", interno: true, mac: "-" }
+        ],
+        nota: "Modo estático (sem server.js): interfaces reais só aparecem no modo local com node server.js. Podes editar o mapa manualmente."
+      };
+    },
+    async listarDispositivos() { return { dispositivos: lerLS(LS_DEVICES, []) }; },
+    async criarDispositivo(body, eu) {
+      if (eu.perfil !== "admin") throw new Error("Apenas admin.");
+      const nome = String(body.nome || "").trim().slice(0, 80);
+      if (!nome) throw new Error("Nome obrigatório.");
+      const dispositivos = lerLS(LS_DEVICES, []);
+      const disp = { id: uid(), nome, ip: String(body.ip || "").trim().slice(0, 64), mac: String(body.mac || "").trim().slice(0, 32), tipo: String(body.tipo || "outro").trim().slice(0, 40), notas: String(body.notas || "").trim().slice(0, 300), criadoPor: eu.username, criadoEm: agora(), atualizadoEm: agora() };
+      dispositivos.push(disp); escreverLS(LS_DEVICES, dispositivos);
+      return { ok: true, dispositivo: disp };
+    },
+    async editarDispositivo(id, body, eu) {
+      if (eu.perfil !== "admin") throw new Error("Apenas admin.");
+      const dispositivos = lerLS(LS_DEVICES, []);
+      const d = dispositivos.find((x) => x.id === id);
+      if (!d) throw new Error("Não encontrado.");
+      if (typeof body.nome === "string") d.nome = body.nome.trim().slice(0, 80);
+      if (typeof body.ip === "string") d.ip = body.ip.trim().slice(0, 64);
+      if (typeof body.mac === "string") d.mac = body.mac.trim().slice(0, 32);
+      if (typeof body.tipo === "string") d.tipo = body.tipo.trim().slice(0, 40);
+      if (typeof body.notas === "string") d.notas = body.notas.trim().slice(0, 300);
+      d.atualizadoEm = agora(); escreverLS(LS_DEVICES, dispositivos);
+      return { ok: true, dispositivo: d };
+    },
+    async apagarDispositivo(id, eu) {
+      if (eu.perfil !== "admin") throw new Error("Apenas admin.");
+      let dispositivos = lerLS(LS_DEVICES, []);
+      const antes = dispositivos.length;
+      dispositivos = dispositivos.filter((x) => x.id !== id);
+      if (dispositivos.length === antes) throw new Error("Não encontrado.");
+      escreverLS(LS_DEVICES, dispositivos);
+      return { ok: true };
+    },
+  };
+
+  function limparUser(u) { return { id: u.id, nome: u.nome, username: u.username, perfil: u.perfil, criadoEm: u.criadoEm }; }
+
+  let usarLocal = false;
   async function api(url, opcoes) {
-    const res = await fetch(url, {
-      headers: { "Content-Type": "application/json", ...(opcoes && opcoes.headers) },
-      ...opcoes,
-    });
-    const texto = await res.text();
-    let dados = {};
-    try { dados = texto ? JSON.parse(texto) : {}; } catch { dados = { erro: texto || "Resposta inválida." }; }
-    if (!res.ok) throw new Error(dados.erro || "Erro no pedido.");
-    return dados;
+    if (usarLocal) return apiLocal(url, opcoes);
+    try {
+      const res = await fetch(url, { headers: { "Content-Type": "application/json", ...(opcoes && opcoes.headers) }, ...opcoes });
+      const texto = await res.text();
+      let dados = {};
+      try { dados = texto ? JSON.parse(texto) : {}; } catch { dados = { erro: texto || "Resposta inválida." }; }
+      if (!res.ok) throw new Error(dados.erro || "Erro no pedido.");
+      return dados;
+    } catch (err) {
+      // fallback para modo estático (Vercel sem server.js)
+      if (err instanceof TypeError || /Failed to fetch|NetworkError|404/i.test(err.message)) {
+        usarLocal = true;
+        return apiLocal(url, opcoes);
+      }
+      throw err;
+    }
+  }
+
+  async function apiLocal(url, opcoes) {
+    const method = ((opcoes && opcoes.method) || "GET").toUpperCase();
+    const body = opcoes && opcoes.body ? JSON.parse(opcoes.body) : {};
+    const eu = await localApi.eu().catch(() => null);
+    if (url === "/api/auth/registo" && method === "POST") return localApi.registo(body);
+    if (url === "/api/auth/login" && method === "POST") return localApi.login(body);
+    if (url === "/api/auth/logout" && method === "POST") return localApi.logout();
+    if (url === "/api/auth/esqueci" && method === "POST") return localApi.esqueci(body);
+    if (url === "/api/auth/eu" && method === "GET") return localApi.eu();
+    if (!eu) throw new Error("Autenticação necessária.");
+    if (url === "/api/rede" && method === "GET") return localApi.rede();
+    if (url === "/api/dispositivos" && method === "GET") return localApi.listarDispositivos();
+    if (url === "/api/dispositivos" && method === "POST") return localApi.criarDispositivo(body, eu.utilizador);
+    const m = url.match(/^\/api\/dispositivos\/(.+)$/);
+    if (m && method === "PUT") return localApi.editarDispositivo(m[1], body, eu.utilizador);
+    if (m && method === "DELETE") return localApi.apagarDispositivo(m[1], eu.utilizador);
+    throw new Error("Rota não encontrada.");
   }
 
   function mostrarMsg(el, texto, tipo) {
@@ -33,7 +168,6 @@
     }
     abas.forEach((a) => a.addEventListener("click", () => mostrarAba(a.dataset.aba)));
 
-    // se já autenticado, ir para app
     api("/api/auth/eu").then(() => { window.location.href = "app.html"; }).catch(() => {});
 
     document.getElementById("form-login").addEventListener("submit", async (e) => {
@@ -92,6 +226,10 @@
 
     let eu = null;
 
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
     async function carregarEu() {
       const r = await api("/api/auth/eu");
       eu = r.utilizador;
@@ -99,10 +237,6 @@
       const admin = eu.perfil === "admin";
       adminBar.classList.toggle("escondido", !admin);
       thAcoes.classList.toggle("escondido", !admin);
-    }
-
-    function escapeHtml(s) {
-      return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
     async function carregarRede() {
@@ -115,7 +249,8 @@
               <div class="nome">${escapeHtml(i.nome)} ${i.interno ? "(interno)" : ""}</div>
               <div class="ip">${escapeHtml(i.endereco)}</div>
               <div class="meta">MAC: ${escapeHtml(i.mac || "-")}</div>
-            </div>`).join("");
+            </div>`).join("") +
+          (r.nota ? `<p class="nota" style="grid-column:1/-1">${escapeHtml(r.nota)}</p>` : "");
       } catch (err) { redeInfo.innerHTML = `<span class="msg erro">${escapeHtml(err.message)}</span>`; }
     }
 
@@ -158,7 +293,7 @@
       } catch (err) { mostrarMsg(msg, err.message, "erro"); }
     }
 
-    logout.addEventListener("click", async () => { await api("/api/auth/logout", { method: "POST" }); window.location.href = "index.html"; });
+    logout.addEventListener("click", async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch {} window.location.href = "index.html"; });
     document.getElementById("btn-rede").addEventListener("click", carregarRede);
     btnNovo.addEventListener("click", () => { form.reset(); document.getElementById("disp-id").value = ""; document.getElementById("form-titulo").textContent = "Adicionar dispositivo (admin)"; form.classList.remove("escondido"); });
     btnCancelar.addEventListener("click", () => { form.classList.add("escondido"); form.reset(); });

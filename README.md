@@ -27,9 +27,11 @@ node server.js
 Abrir <http://localhost:3000>. Outra porta: `$env:PORT=8080; node server.js`.
 Rede local: `$env:HOST="0.0.0.0"; node server.js` (o servidor mostra os IPs locais).
 
-## Vercel
+## Vercel / modo estático
 
-`vercel.json` publica o front-end estático. A API (`/api/*`) e a persistência `data/` funcionam no servidor Node local; no Vercel estático, as páginas carregam mas o login/dados precisam do `server.js` a correr.
+Funciona no Vercel (e em qualquer alojamento estático) **sem precisar do `server.js`**: o `js/app.js` usa `localStorage` do browser para autenticação e inventário.
+
+Opcionalmente, `node server.js` dá API real + persistência em `data/*.json` e mostra as interfaces locais reais do PC. Se o server.js estiver a correr, a app usa a API automaticamente; se não, entra em modo estático.
 
 ## Estrutura
 
