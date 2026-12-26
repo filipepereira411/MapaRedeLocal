@@ -315,27 +315,8 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
     return localApi.login({ username, passe });
   }
 
-  let usarLocal = false;
-  async function api(url, opcoes) {
-    // 2FA é sempre local (sem servidor/API paga)
-    if (url.startsWith("/api/auth/2fa/")) return apiLocal(url, opcoes);
-    if (usarLocal || location.protocol === "file:") return apiLocal(url, opcoes);
-    try {
-      const res = await fetch(url, { headers: { "Content-Type": "application/json", ...(opcoes && opcoes.headers) }, ...opcoes });
-      const texto = await res.text();
-      let dados = {};
-      try { dados = texto ? JSON.parse(texto) : {}; } catch { dados = { erro: texto || "Resposta inválida." }; }
-      if (!res.ok) throw new Error(dados.erro || "Erro no pedido.");
-      return dados;
-    } catch (err) {
-      // fallback para modo estático (Vercel sem server.js)
-      if (err instanceof TypeError || /Failed to fetch|NetworkError|404/i.test(err.message)) {
-        usarLocal = true;
-        return apiLocal(url, opcoes);
-      }
-      throw err;
-    }
-  }
+  // Só HTML: nunca pedir rotas /api/* ao servidor (evita 404 NOT_FOUND na Vercel)
+  async function api(url, opcoes) { return apiLocal(url, opcoes); }
 
   async function apiLocal(url, opcoes) {
     const method = ((opcoes && opcoes.method) || "GET").toUpperCase();
