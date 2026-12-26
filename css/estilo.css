@@ -73,4 +73,10 @@ input:focus, select:focus { outline: 2px solid rgba(90,178,255,.35); border-colo
 .tabela .vazio { color: var(--suave); text-align: center; padding: 22px; }
 .tabela .acoes-linha { display: flex; gap: 6px; flex-wrap: wrap; }
 .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: #1a2840; color: #cfe1ff; border: 1px solid #2f4466; }
+.ia-chat { min-height: 260px; max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: #0d1420; border: 1px solid var(--borda); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+.ia-bolha { padding: 10px 12px; border-radius: 10px; font-size: 14px; white-space: pre-wrap; word-break: break-word; max-width: 92%; }
+.ia-bolha.utilizador { align-self: flex-end; background: #16406a; color: #fff; }
+.ia-bolha.assistente { align-self: flex-start; background: var(--painel-2); border: 1px solid var(--borda); }
+.ia-form { display: flex; gap: 8px; }
+.ia-form input { flex: 1; }
 @media (max-width: 700px) { .topo { padding: 16px; } .conteudo { padding: 16px 12px 40px; } .auth-card { padding: 20px; } }

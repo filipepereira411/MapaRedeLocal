@@ -1,6 +1,6 @@
 # MapaRedeLocal
 
-App de **inventário / mapeamento de rede local** (manual e seguro), **só HTML/CSS/JS**, sem servidor nem dependências.
+App de **inventário / mapeamento de rede local** (manual e seguro), **só HTML**: cada página (`index.html`, `app.html`, `ia.html`) é autocontida (CSS e JS embutidos), sem servidor, sem ficheiros externos e sem dependências.
 
 ## Funcionalidades
 
@@ -40,11 +40,11 @@ Opcionalmente existe `server.js` (Node sem dependências) para API local + `data
 
 ```text
 MapaRedeLocal/
-├── index.html          # login / 2FA / registo / esqueci-me da passe
-├── app.html            # mapa (protegido)
-├── css/estilo.css
-├── js/app.js
-├── vercel.json         # publica só HTML/CSS/JS
+├── index.html          # login / 2FA / registo / esqueci-me da passe (autocontida)
+├── app.html            # mapa (protegido, autocontida)
+├── ia.html             # chat OpenAI / ChatGPT API (autocontida)
+├── vercel.json         # publica só *.html
+├── css/, js/           # cópias de referência (não usadas pelas páginas)
 ├── server.js           # opcional, excluído do deploy estático
 ├── package.json
 └── data/               # opcional, criado pelo server.js (ignorado)

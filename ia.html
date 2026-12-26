@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IA · OpenAI (ChatGPT)</title>
+  <style>
+    :root { --fundo:#0b1018; --painel:#131b27; --painel-2:#182233; --borda:#2a3a52; --texto:#eaf0fa; --suave:#98a9c2; --azul:#5ab2ff; --verde:#46d68c; --vermelho:#ff6b7f; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI",system-ui,-apple-system,sans-serif; background:linear-gradient(160deg,#0b1422,var(--fundo)); color:var(--texto); line-height:1.45; }
+    .topo { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; flex-wrap:wrap; padding:20px 24px; background:rgba(19,27,39,.95); border-bottom:1px solid var(--borda); }
+    .topo h1 { margin:6px 0 2px; font-size:24px; color:var(--azul); }
+    .sub { margin:0; color:var(--suave); font-size:13px; }
+    .topo-dir { display:flex; gap:8px; flex-wrap:wrap; }
+    .selo { display:inline-block; font-size:11px; padding:4px 10px; border-radius:999px; border:1px solid rgba(90,178,255,.5); color:var(--azul); background:rgba(90,178,255,.08); letter-spacing:.08em; }
+    .conteudo { max-width:1100px; margin:0 auto; padding:24px 18px 50px; display:flex; flex-direction:column; gap:18px; }
+    .painel { background:var(--painel); border:1px solid var(--borda); border-radius:10px; padding:20px; }
+    .painel h2 { margin:0; font-size:18px; }
+    .painel-head { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:14px; flex-wrap:wrap; }
+    .grelha-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+    label { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--suave); }
+    input, select { font:inherit; font-size:14px; color:var(--texto); background:#0d1420; border:1px solid var(--borda); border-radius:8px; padding:10px 12px; }
+    input:focus, select:focus { outline:2px solid rgba(90,178,255,.35); border-color:var(--azul); }
+    .acoes { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    .botao { font:inherit; font-size:13px; padding:10px 14px; border-radius:8px; border:1px solid var(--borda); background:#182233; color:var(--texto); cursor:pointer; text-decoration:none; }
+    .botao:hover { border-color:var(--azul); }
+    .botao.primario { background:#16406a; border-color:var(--azul); color:#fff; }
+    .botao.pequeno { padding:7px 10px; font-size:12px; }
+    .nota { margin:0; font-size:12px; color:var(--suave); }
+    .msg { min-height:1.2em; margin:14px 0 0; font-size:13px; color:var(--suave); }
+    .msg.erro { color:var(--vermelho); }
+    .ia-chat { min-height:260px; max-height:460px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; background:#0d1420; border:1px solid var(--borda); border-radius:10px; padding:14px; margin-bottom:12px; }
+    .ia-bolha { padding:10px 12px; border-radius:10px; font-size:14px; white-space:pre-wrap; word-break:break-word; max-width:92%; }
+    .ia-bolha.utilizador { align-self:flex-end; background:#16406a; color:#fff; }
+    .ia-bolha.assistente { align-self:flex-start; background:var(--painel-2); border:1px solid var(--borda); }
+    .ia-form { display:flex; gap:8px; }
+    .ia-form input { flex:1; }
+    .rodape-auth { margin-top:16px; text-align:center; font-size:12px; color:var(--suave); }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <div>
+      <span class="selo">OPENAI · CHATGPT API</span>
+      <h1>IA · MapaRedeLocal</h1>
+      <p class="sub">Ligação direta do browser à API OpenAI — só HTML, sem servidor e sem chave no código</p>
+    </div>
+    <div class="topo-dir">
+      <a class="botao" href="index.html">Entrar</a>
+      <a class="botao" href="app.html">Mapa</a>
+    </div>
+  </header>
+
+  <main class="conteudo">
+    <section class="painel">
+      <div class="painel-head">
+        <h2>Configuração</h2>
+        <span class="nota">A chave fica só neste browser (não é guardada no site nem no git)</span>
+      </div>
+      <div class="grelha-form">
+        <label>Chave API OpenAI (sk-...)
+          <input id="ia-chave" type="password" autocomplete="off" placeholder="sk-...">
+        </label>
+        <label>Modelo
+          <select id="ia-modelo">
+            <option value="gpt-4o-mini" selected>gpt-4o-mini (rápido / barato)</option>
+            <option value="gpt-4o">gpt-4o</option>
+            <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+            <option value="gpt-4.1">gpt-4.1</option>
+          </select>
+        </label>
+        <label>Instrução inicial (system)
+          <input id="ia-system" value="Responde em português de Portugal, de forma clara e concisa." maxlength="1000">
+        </label>
+      </div>
+      <div class="acoes" style="margin-top:12px">
+        <label style="flex-direction:row;align-items:center;gap:8px">
+          <input id="ia-lembrar" type="checkbox" style="width:auto"> Guardar chave nesta sessão (sessionStorage)
+        </label>
+        <button id="ia-limpar" type="button" class="botao pequeno">Limpar conversa</button>
+      </div>
+      <p class="nota" style="margin-top:10px">Aviso: uma chave API colocada no browser fica visível a quem usa este PC. Usa-a só em contexto pessoal e nunca a partilhes. Sem chave, nada é enviado.</p>
+    </section>
+
+    <section class="painel">
+      <div class="painel-head">
+        <h2>Conversa</h2>
+        <span id="ia-estado" class="nota">Pronto</span>
+      </div>
+      <div id="ia-chat" class="ia-chat" aria-live="polite"></div>
+      <form id="ia-form" class="ia-form">
+        <input id="ia-texto" placeholder="Escreve a tua mensagem..." autocomplete="off" required>
+        <button id="ia-enviar" type="submit" class="botao primario">Enviar</button>
+      </form>
+      <p id="ia-msg" class="msg" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <footer class="rodape-auth">MapaRedeLocal · ia.html · OpenAI Chat Completions API · só HTML</footer>
+
+  <script>
+  "use strict";
+  (function () {
+    var ENDPOINT = "https://api.openai.com/v1/chat/completions";
+    var LS_KEY = "mapa_rede_ia_key_sessao";
+    var chat = document.getElementById("ia-chat");
+    var form = document.getElementById("ia-form");
+    var txt = document.getElementById("ia-texto");
+    var enviar = document.getElementById("ia-enviar");
+    var chaveEl = document.getElementById("ia-chave");
+    var modeloEl = document.getElementById("ia-modelo");
+    var systemEl = document.getElementById("ia-system");
+    var lembrar = document.getElementById("ia-lembrar");
+    var estado = document.getElementById("ia-estado");
+    var msg = document.getElementById("ia-msg");
+    var historico = [];
+
+    try {
+      var guardada = sessionStorage.getItem(LS_KEY);
+      if (guardada) { chaveEl.value = guardada; lembrar.checked = true; }
+    } catch (e) {}
+
+    function guardarOuLimpar() {
+      try {
+        if (lembrar.checked) sessionStorage.setItem(LS_KEY, chaveEl.value.trim());
+        else sessionStorage.removeItem(LS_KEY);
+      } catch (e) {}
+    }
+    lembrar.addEventListener("change", guardarOuLimpar);
+    chaveEl.addEventListener("change", function () { if (lembrar.checked) guardarOuLimpar(); });
+
+    function bolha(papel, texto) {
+      var div = document.createElement("div");
+      div.className = "ia-bolha " + (papel === "user" ? "utilizador" : "assistente");
+      var rotulo = document.createElement("strong");
+      rotulo.textContent = papel === "user" ? "Tu: " : "IA: ";
+      var span = document.createElement("span");
+      span.textContent = texto;
+      div.appendChild(rotulo);
+      div.appendChild(span);
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return div;
+    }
+
+    function mostrarMsg(texto, tipo) {
+      msg.textContent = texto;
+      msg.className = "msg " + (tipo || "");
+    }
+
+    document.getElementById("ia-limpar").addEventListener("click", function () {
+      historico = [];
+      chat.innerHTML = '<p class="nota">Conversa limpa.</p>';
+      mostrarMsg("", "");
+    });
+
+    chat.innerHTML = '<p class="nota">Cola a tua chave OpenAI e escreve uma mensagem. Nada é enviado sem chave.</p>';
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var chave = chaveEl.value.trim();
+      var pergunta = txt.value.trim();
+      if (!pergunta) return;
+      if (!chave) { mostrarMsg("Cola primeiro a tua chave API OpenAI (sk-...).", "erro"); return; }
+      if (lembrar.checked) guardarOuLimpar();
+
+      var mensagens = [];
+      var system = systemEl.value.trim();
+      if (system) mensagens.push({ role: "system", content: system });
+      for (var i = 0; i < historico.length; i++) mensagens.push({ role: historico[i].role, content: historico[i].content });
+      mensagens.push({ role: "user", content: pergunta });
+
+      bolha("user", pergunta);
+      txt.value = "";
+      enviar.disabled = true;
+      estado.textContent = "A chamar a OpenAI...";
+      mostrarMsg("", "");
+      var respostaBolha = bolha("assistente", "...");
+
+      fetch(ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + chave },
+        body: JSON.stringify({ model: modeloEl.value, messages: mensagens, temperature: 0.7 })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (dados) {
+          if (!res.ok) {
+            var detalhe = dados && dados.error && dados.error.message ? dados.error.message : ("HTTP " + res.status);
+            throw new Error(detalhe);
+          }
+          var texto = dados.choices && dados.choices[0] && dados.choices[0].message && dados.choices[0].message.content;
+          if (!texto) throw new Error("Resposta vazia da API.");
+          respostaBolha.lastChild.textContent = texto;
+          historico.push({ role: "user", content: pergunta }, { role: "assistant", content: texto });
+          if (historico.length > 20) historico = historico.slice(-20);
+          estado.textContent = "Pronto";
+        });
+      }).catch(function (err) {
+        respostaBolha.remove();
+        estado.textContent = "Erro";
+        mostrarMsg("Erro: " + err.message, "erro");
+      }).then(function () {
+        enviar.disabled = false;
+      });
+    });
+  })();
+  </script>
+</body>
+</html>

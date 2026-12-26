@@ -1,5 +1,5 @@
 {
   "builds": [
-    { "src": "{index.html,app.html,css/*.css,js/*.js}", "use": "@vercel/static" }
+    { "src": "*.html", "use": "@vercel/static" }
   ]
 }
