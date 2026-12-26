@@ -4,6 +4,38 @@
   const LS_USERS = "mapa_rede_users_v1";
   const LS_DEVICES = "mapa_rede_devices_v1";
   const LS_SESSION = "mapa_rede_session_v1";
+  const LS_2FA = "mapa_rede_2fa_v1";
+  const CENTRAL_TEL = "+351928037083";
+  const CENTRAL_WA = "https://wa.me/351928037083";
+  const CENTRAL_EMAIL = "filipepereira8708311@hotmail.com";
+  const CANAL = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("mapa_rede_local_sync") : null;
+
+  function sincronizar() { if (CANAL) CANAL.postMessage({ tipo: "sync", quando: Date.now() }); }
+  window.addEventListener("storage", (e) => {
+    if (e.key && e.key.startsWith("mapa_rede_")) window.dispatchEvent(new CustomEvent("mapa-rede:alterado"));
+  });
+  if (CANAL) CANAL.addEventListener("message", () => window.dispatchEvent(new CustomEvent("mapa-rede:alterado")));
+
+  // Deteção automática do gateway a partir do browser (sem valores fixos).
+  // O browser não expõe a tabela de rotas; testamos os gateways comuns da LAN
+  // com um pedido de imagem com timeout curto e ficamos com o que responder.
+  async function detetarGateway() {
+    if (location.protocol !== "http:") return { estado: "indisponivel", ip: null };
+    const candidatos = ["192.168.1.254", "192.168.1.1", "192.168.0.1", "10.0.0.1", "172.16.0.1"];
+    for (const ip of candidatos) {
+      const ok = await new Promise((resolve) => {
+        const img = new Image();
+        let terminado = false;
+        const fim = () => { if (!terminado) { terminado = true; resolve(false); } };
+        const t = setTimeout(fim, 700);
+        img.onload = () => { clearTimeout(t); if (!terminado) { terminado = true; resolve(true); } };
+        img.onerror = () => { clearTimeout(t); if (!terminado) { terminado = true; resolve(true); } }; // respondeu (mesmo sem imagem)
+        img.src = `http://${ip}/favicon.ico?_=${Date.now()}`;
+      });
+      if (ok) return { estado: "detetado", ip };
+    }
+    return { estado: "nao-encontrado", ip: null };
+  }
 
   function lerLS(chave, fallback) { try { return JSON.parse(localStorage.getItem(chave)) ?? fallback; } catch { return fallback; } }
   function escreverLS(chave, valor) { localStorage.setItem(chave, JSON.stringify(valor)); }
@@ -18,7 +50,8 @@
 
   // --- backend local (fallback estático / Vercel, sem server.js) ---
   const localApi = {
-    async registo({ nome, username, passe, palavraRecuperacao }) {
+    async registo(body) {
+      let { nome, username, passe, palavraRecuperacao } = body || {};
       nome = String(nome || "").trim().slice(0, 80);
       username = String(username || "").trim().toLowerCase();
       passe = String(passe || "");
@@ -29,8 +62,10 @@
       if (palavra.length < 3) throw new Error("Palavra de recuperação obrigatória (mín. 3 caracteres).");
       const users = lerLS(LS_USERS, []);
       if (users.some((u) => u.username === username)) throw new Error("Username já existe.");
-      const user = { id: uid(), nome, username, perfil: users.length === 0 ? "admin" : "cliente", passeHash: await hashTexto(passe), recHash: await hashTexto(palavra), criadoEm: agora() };
-      users.push(user); escreverLS(LS_USERS, users);
+      const canal = ["wa", "email", "sms"].includes(body.canal2fa) ? body.canal2fa : "wa";
+      const contacto = String(body.contacto || "").trim().slice(0, 120) || (canal === "email" ? CENTRAL_EMAIL : CENTRAL_TEL);
+      const user = { id: uid(), nome, username, perfil: users.length === 0 ? "admin" : "cliente", passeHash: await hashTexto(passe), recHash: await hashTexto(palavra), contacto, canal2fa: canal, criadoEm: agora() };
+      users.push(user); escreverLS(LS_USERS, users); sincronizar();
       return { ok: true, utilizador: limparUser(user) };
     },
     async login({ username, passe }) {
@@ -39,10 +74,10 @@
       const user = users.find((u) => u.username === username);
       if (!user || user.passeHash !== await hashTexto(String(passe || ""))) throw new Error("Credenciais inválidas.");
       const sessao = { userId: user.id, exp: Date.now() + 1000 * 60 * 60 * 8 };
-      escreverLS(LS_SESSION, sessao);
+      escreverLS(LS_SESSION, sessao); sincronizar();
       return { ok: true, utilizador: limparUser(user) };
     },
-    async logout() { localStorage.removeItem(LS_SESSION); return { ok: true }; },
+    async logout() { localStorage.removeItem(LS_SESSION); sincronizar(); return { ok: true }; },
     async esqueci({ username, palavraRecuperacao, novaPasse }) {
       username = String(username || "").trim().toLowerCase();
       const palavra = String(palavraRecuperacao || "").trim().toLowerCase();
@@ -51,7 +86,7 @@
       const users = lerLS(LS_USERS, []);
       const user = users.find((u) => u.username === username);
       if (!user || user.recHash !== await hashTexto(palavra)) throw new Error("Username ou palavra de recuperação inválida.");
-      user.passeHash = await hashTexto(nova); escreverLS(LS_USERS, users);
+      user.passeHash = await hashTexto(nova); escreverLS(LS_USERS, users); sincronizar();
       return { ok: true };
     },
     async eu() {
@@ -62,16 +97,16 @@
       return { utilizador: limparUser(user) };
     },
     async rede() {
-      return {
-        hostname: "DESKTOP-FSK7C12",
-        interfaces: [
-          { nome: "Wi-Fi", endereco: "192.168.1.88", interno: false, mac: "" },
-          { nome: "Radmin VPN", endereco: "26.22.143.196", interno: false, mac: "" },
-          { nome: "Tailscale", endereco: "100.102.50.80", interno: false, mac: "" },
-          { nome: "Loopback Pseudo-Interface 1", endereco: "127.0.0.1", interno: true, mac: "" }
-        ],
-        nota: "Modo estático (sem server.js): detalhes locais guardados na app. Gateway/FGW: 192.168.1.254. MAC não é necessário."
-      };
+      const gw = await detetarGateway();
+      const interfaces = [
+        { nome: "Origem desta página", endereco: location.host || "(ficheiro local)", interno: false, mac: "" },
+        { nome: "Loopback", endereco: "127.0.0.1", interno: true, mac: "" }
+      ];
+      if (gw.ip) interfaces.push({ nome: "Gateway detetado automaticamente", endereco: gw.ip, interno: false, mac: "" });
+      let nota = "Modo estático: deteção automática do browser (sem servidor). MAC não é necessário.";
+      if (gw.estado === "indisponivel") nota += " Gateway: o browser em HTTPS não permite sondar IPs da LAN (limitação do browser).";
+      else if (gw.estado === "nao-encontrado") nota += " Gateway: não respondeu aos endereços comuns testados.";
+      return { hostname: location.hostname || "(local)", interfaces, gateway: gw, nota };
     },
     async listarDispositivos() {
       let dispositivos = lerLS(LS_DEVICES, null);
@@ -91,7 +126,7 @@
       if (!nome) throw new Error("Nome obrigatório.");
       const dispositivos = lerLS(LS_DEVICES, []);
       const disp = { id: uid(), nome, ip: String(body.ip || "").trim().slice(0, 64), mac: String(body.mac || "").trim().slice(0, 32), tipo: String(body.tipo || "outro").trim().slice(0, 40), notas: String(body.notas || "").trim().slice(0, 300), criadoPor: eu.username, criadoEm: agora(), atualizadoEm: agora() };
-      dispositivos.push(disp); escreverLS(LS_DEVICES, dispositivos);
+      dispositivos.push(disp); escreverLS(LS_DEVICES, dispositivos); sincronizar();
       return { ok: true, dispositivo: disp };
     },
     async editarDispositivo(id, body, eu) {
@@ -104,7 +139,7 @@
       if (typeof body.mac === "string") d.mac = body.mac.trim().slice(0, 32);
       if (typeof body.tipo === "string") d.tipo = body.tipo.trim().slice(0, 40);
       if (typeof body.notas === "string") d.notas = body.notas.trim().slice(0, 300);
-      d.atualizadoEm = agora(); escreverLS(LS_DEVICES, dispositivos);
+      d.atualizadoEm = agora(); escreverLS(LS_DEVICES, dispositivos); sincronizar();
       return { ok: true, dispositivo: d };
     },
     async apagarDispositivo(id, eu) {
@@ -113,15 +148,59 @@
       const antes = dispositivos.length;
       dispositivos = dispositivos.filter((x) => x.id !== id);
       if (dispositivos.length === antes) throw new Error("Não encontrado.");
-      escreverLS(LS_DEVICES, dispositivos);
+      escreverLS(LS_DEVICES, dispositivos); sincronizar();
       return { ok: true };
     },
   };
 
   function limparUser(u) { return { id: u.id, nome: u.nome, username: u.username, perfil: u.perfil, criadoEm: u.criadoEm }; }
 
+  // ---- 2FA sem APIs: código local + envio pelo próprio utilizador ----
+  function gerarCodigo() {
+    const nums = new Uint32Array(1);
+    crypto.getRandomValues(nums);
+    return String(100000 + (nums[0] % 900000));
+  }
+  function link2fa(canal, contacto, codigo, username) {
+    const texto = `MapaRedeLocal: código 2FA ${codigo} para ${username} (válido 5 min). Não partilhes.`;
+    if (canal === "email") return `mailto:${encodeURIComponent(contacto || CENTRAL_EMAIL)}?subject=${encodeURIComponent("Código 2FA · MapaRedeLocal")}&body=${encodeURIComponent(texto)}`;
+    if (canal === "sms") return `sms:${encodeURIComponent(contacto || CENTRAL_TEL)}?body=${encodeURIComponent(texto)}`;
+    const numero = String(contacto || CENTRAL_TEL).replace(/[^\d]/g, "");
+    return `${CENTRAL_WA.replace(/\d+$/, numero)}?text=${encodeURIComponent(texto)}`;
+  }
+
+  async function iniciar2faLocal({ username, passe }) {
+    username = String(username || "").trim().toLowerCase();
+    const users = lerLS(LS_USERS, []);
+    const user = users.find((u) => u.username === username);
+    if (!user || user.passeHash !== await hashTexto(String(passe || ""))) throw new Error("Credenciais inválidas.");
+    const codigo = gerarCodigo();
+    const pendente = { userId: user.id, username, codigo, canal: user.canal2fa || "wa", contacto: user.contacto || "", exp: Date.now() + 5 * 60 * 1000 };
+    escreverLS(LS_2FA, pendente); sincronizar();
+    const contactoWa = user.contacto && /^\+?\d[\d\s()-]+$/.test(user.contacto) ? user.contacto : CENTRAL_TEL;
+    const contactoEmail = user.contacto && user.contacto.includes("@") ? user.contacto : CENTRAL_EMAIL;
+    return {
+      ok: true, canal: pendente.canal, contacto: pendente.contacto, código: codigo,
+      links: {
+        wa: link2fa("wa", contactoWa, codigo, username),
+        email: link2fa("email", contactoEmail, codigo, username),
+        sms: link2fa("sms", contactoWa, codigo, username),
+      }
+    };
+  }
+
+  async function confirmar2faLocal({ username, passe, codigo }) {
+    const p = lerLS(LS_2FA, null);
+    if (!p || p.username !== String(username || "").trim().toLowerCase() || !p.codigo || p.exp < Date.now()) throw new Error("Código expirado. Pede um novo.");
+    if (String(codigo || "").trim() !== p.codigo) throw new Error("Código incorrecto.");
+    localStorage.removeItem(LS_2FA); sincronizar();
+    return localApi.login({ username, passe });
+  }
+
   let usarLocal = false;
   async function api(url, opcoes) {
+    // 2FA é sempre local (sem servidor/API paga)
+    if (url.startsWith("/api/auth/2fa/")) return apiLocal(url, opcoes);
     if (usarLocal) return apiLocal(url, opcoes);
     try {
       const res = await fetch(url, { headers: { "Content-Type": "application/json", ...(opcoes && opcoes.headers) }, ...opcoes });
@@ -145,6 +224,8 @@
     const body = opcoes && opcoes.body ? JSON.parse(opcoes.body) : {};
     const eu = await localApi.eu().catch(() => null);
     if (url === "/api/auth/registo" && method === "POST") return localApi.registo(body);
+    if (url === "/api/auth/2fa/iniciar" && method === "POST") return iniciar2faLocal(body);
+    if (url === "/api/auth/2fa/confirmar" && method === "POST") return confirmar2faLocal(body);
     if (url === "/api/auth/login" && method === "POST") return localApi.login(body);
     if (url === "/api/auth/logout" && method === "POST") return localApi.logout();
     if (url === "/api/auth/esqueci" && method === "POST") return localApi.esqueci(body);
@@ -181,12 +262,40 @@
 
     api("/api/auth/eu").then(() => { window.location.href = "app.html"; }).catch(() => {});
 
+    let pendente2fa = null;
+    const form2fa = document.getElementById("form-2fa");
+    const info2fa = document.getElementById("2fa-info");
+
     document.getElementById("form-login").addEventListener("submit", async (e) => {
       e.preventDefault();
-      mostrarMsg(msg, "A entrar...", "");
+      mostrarMsg(msg, "A verificar...", "");
       const fd = new FormData(e.target);
+      const credenciais = { username: fd.get("username"), passe: fd.get("passe") };
       try {
-        await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username: fd.get("username"), passe: fd.get("passe") }) });
+        pendente2fa = await api("/api/auth/2fa/iniciar", { method: "POST", body: JSON.stringify(credenciais) });
+        info2fa.textContent = `2.º passo · código ${pendente2fa.código} (válido 5 min). Escolhe WhatsApp (+351928037083 / wa.me/351928037083), Email (filipepereira8708311@hotmail.com) ou SMS (+351928037083) e envia a mensagem.`;
+        form2fa.dataset.username = credenciais.username;
+        form2fa.dataset.passe = credenciais.passe;
+        mostrarAba("2fa");
+        mostrarMsg(msg, "", "");
+      } catch (err) { mostrarMsg(msg, err.message, "erro"); }
+    });
+
+    form2fa.querySelectorAll("[data-canal2fa]").forEach((b) => b.addEventListener("click", () => {
+      const link = pendente2fa && pendente2fa.links && pendente2fa.links[b.dataset.canal2fa];
+      if (link) window.open(link, "_blank", "noopener");
+      else mostrarMsg(msg, "Gera primeiro um código no 1.º passo.", "erro");
+    }));
+    document.getElementById("btn-2fa-voltar").addEventListener("click", () => mostrarAba("login"));
+
+    form2fa.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      mostrarMsg(msg, "A confirmar código...", "");
+      const fd = new FormData(form2fa);
+      try {
+        await api("/api/auth/2fa/confirmar", { method: "POST", body: JSON.stringify({
+          username: form2fa.dataset.username, passe: form2fa.dataset.passe, codigo: fd.get("codigo"),
+        }) });
         window.location.href = "app.html";
       } catch (err) { mostrarMsg(msg, err.message, "erro"); }
     });
@@ -198,6 +307,7 @@
       try {
         const r = await api("/api/auth/registo", { method: "POST", body: JSON.stringify({
           nome: fd.get("nome"), username: fd.get("username"), passe: fd.get("passe"), palavraRecuperacao: fd.get("palavraRecuperacao"),
+          contacto: fd.get("contacto"), canal2fa: fd.get("canal2fa"),
         }) });
         mostrarMsg(msg, `Conta criada (${r.utilizador.perfil}). Agora entra.`, "ok");
         e.target.reset();
@@ -254,12 +364,12 @@
       redeInfo.innerHTML = "<span class='nota'>A carregar...</span>";
       try {
         const r = await api("/api/rede");
-        redeInfo.innerHTML = `<div class="iface"><div class="nome">Hostname</div><div class="ip">${escapeHtml(r.hostname)}</div><div class="meta">Este computador (servidor)</div></div>` +
+        redeInfo.innerHTML = `<div class="iface"><div class="nome">Origem</div><div class="ip">${escapeHtml(r.hostname)}</div><div class="meta">Página atual</div></div>` +
           r.interfaces.map((i) => `
             <div class="iface">
               <div class="nome">${escapeHtml(i.nome)} ${i.interno ? "(interno)" : ""}</div>
               <div class="ip">${escapeHtml(i.endereco)}</div>
-              <div class="meta">MAC: ${escapeHtml(i.mac || "-")}</div>
+              ${i.mac ? `<div class="meta">MAC: ${escapeHtml(i.mac)}</div>` : ""}
             </div>`).join("") +
           (r.nota ? `<p class="nota" style="grid-column:1/-1">${escapeHtml(r.nota)}</p>` : "");
       } catch (err) { redeInfo.innerHTML = `<span class="msg erro">${escapeHtml(err.message)}</span>`; }
@@ -319,6 +429,11 @@
         else await api("/api/dispositivos", { method: "POST", body: JSON.stringify(corpoReq) });
         form.classList.add("escondido"); form.reset(); mostrarMsg(msg, "Guardado.", "ok"); carregarDispositivos();
       } catch (err) { mostrarMsg(msg, err.message, "erro"); }
+    });
+
+    window.addEventListener("mapa-rede:alterado", () => {
+      carregarEu().catch(() => { window.location.href = "index.html"; });
+      carregarDispositivos();
     });
 
     (async () => {

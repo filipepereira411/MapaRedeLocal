@@ -25,7 +25,21 @@
       <form id="form-login" class="form-auth" data-painel="login">
         <label>Username <input name="username" autocomplete="username" required></label>
         <label>Passe <input name="passe" type="password" autocomplete="current-password" required></label>
-        <button type="submit" class="botao primario">Entrar</button>
+        <button type="submit" class="botao primario">Entrar (1.º passo)</button>
+      </form>
+
+      <form id="form-2fa" class="form-auth escondido" data-painel="2fa">
+        <p class="nota" id="2fa-info">Código gerado</p>
+        <div class="acoes">
+          <button type="button" class="botao" data-canal2fa="wa">WhatsApp (wa.me)</button>
+          <button type="button" class="botao" data-canal2fa="email">Email (mailto:)</button>
+          <button type="button" class="botao" data-canal2fa="sms">SMS (sms:)</button>
+        </div>
+        <label>Código de 6 dígitos <input name="codigo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required placeholder="000000"></label>
+        <div class="acoes">
+          <button type="submit" class="botao primario">Confirmar e entrar</button>
+          <button type="button" class="botao" id="btn-2fa-voltar">Voltar</button>
+        </div>
       </form>
 
       <form id="form-registo" class="form-auth escondido" data-painel="registo">
@@ -33,7 +47,15 @@
         <label>Username <input name="username" autocomplete="username" required pattern="[a-zA-Z0-9_.-]{3,32}"></label>
         <label>Passe <input name="passe" type="password" autocomplete="new-password" required minlength="6"></label>
         <label>Palavra de recuperação <input name="palavraRecuperacao" required minlength="3" placeholder="Para repor a passe"></label>
-        <p class="nota">O primeiro utilizador registado fica como <strong>admin</strong>. Os seguintes ficam como <strong>cliente</strong>.</p>
+        <label>Contacto 2FA (opcional) <input name="contacto" placeholder="Se vazio usa o central: +351928037083 / filipepereira8708311@hotmail.com"></label>
+        <label>Canal 2FA preferido
+          <select name="canal2fa">
+            <option value="wa">WhatsApp (wa.me)</option>
+            <option value="email">Email (mailto:)</option>
+            <option value="sms">SMS (sms:)</option>
+          </select>
+        </label>
+        <p class="nota">O primeiro utilizador registado fica como <strong>admin</strong>. Os seguintes ficam como <strong>cliente</strong>. Sem APIs pagas: o código é gerado no browser e enviado por ti por WhatsApp, Email ou SMS. Central: <strong>+351928037083</strong> · <strong>filipepereira8708311@hotmail.com</strong> · <strong>wa.me/351928037083</strong>.</p>
         <button type="submit" class="botao primario">Criar conta</button>
       </form>
 
@@ -46,7 +68,7 @@
 
       <p id="msg" class="msg" role="status" aria-live="polite"></p>
     </div>
-    <p class="rodape-auth">MapaRedeLocal · funciona no browser (localStorage) · opcional: <code>node server.js</code> para API/local real</p>
+    <p class="rodape-auth">MapaRedeLocal · só HTML/CSS/JS · sincronizado no browser · 2FA por WhatsApp / Email / SMS</p>
   </main>
 </body>
 </html>
